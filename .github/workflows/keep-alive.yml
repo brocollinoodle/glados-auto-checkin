@@ -1,0 +1,44 @@
+name: Keep Alive
+
+on:
+  schedule:
+    # Daily at 04:37 UTC (12:37 Beijing); commit only after 30 days.
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repository-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Refresh repository activity every 30 days
+        shell: bash
+        run: |
+          set -euo pipefail
+          stamp=".github/keep-alive.txt"
+          now=$(date -u +%s)
+          if [[ -f "$stamp" ]]; then
+            last=$(date -u -d "$(cat "$stamp")" +%s)
+            if (( now - last < 30 * 86400 )); then
+              echo "Keep-alive commit is not due yet."
+              exit 0
+            fi
+          fi
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$stamp"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$stamp"
+          git commit -m "chore: refresh repository activity"
+          git push
